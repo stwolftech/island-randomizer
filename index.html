@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Catan Randomizer</title>
+<meta name="description" content="Free random board setup generator for Catan, for 3–4 or 5–6 players. Shuffles terrain, numbers and harbors, and keeps 6s and 8s apart. Unofficial.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
+<style>
+/* One palette in both themes: open sea, beach sand, sun yellow. */
+:root{--sea:#14628a;--deep:#0d4766;--foam:#a9dbe6;--sand:#f3dda6;--ink:#2b2013;--sun:#ffc933;--red:#b3200f}
+*{box-sizing:border-box;min-width:0}
+/* Nothing here is typed into or selected except the code, so no text cursor, selection or tap flash */
+body{-webkit-user-select:none;user-select:none;caret-color:transparent;-webkit-tap-highlight-color:transparent;color-scheme:light;margin:0;background:var(--sea);color:#fff;font:500 17px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Alegreya,Georgia,serif;font-weight:800;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;cursor:pointer;border:0;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.wrap{max-width:1100px;margin:auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding-top:14px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+h1{font-size:32px;flex:1 1 100%;text-align:center}
+.seg{display:flex;background:var(--deep);border-radius:12px;padding:3px}
+.seg button{flex:1;background:none;color:#fff;border-radius:9px;padding:0 6px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--sand);color:var(--ink)}
+.players{display:flex;align-items:center;gap:10px}.players .seg button{min-width:64px}
+#rules{flex:1 1 100%}#rules button{min-width:84px}
+@media(min-width:860px){header{justify-content:center}#rules{flex:0 0 auto}}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+#board{display:block;width:calc(100% + 32px);margin:4px -16px;height:auto}
+#board text{font-family:Alegreya,Georgia,serif;font-weight:800;text-anchor:middle}
+.pop{animation:pop .32s both cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+@media(min-width:860px){
+ h1{font-size:40px}
+ .map{width:100%;max-width:760px;margin:auto}.fine{text-align:center}
+ #board{width:100%;margin:8px 0;max-height:calc(100vh - 245px)}
+}
+</style>
+<div class="wrap">
+<header>
+ <h1>Catan Randomizer</h1>
+ <div class="seg" id="rules" role="group" aria-label="Rules"></div>
+ <div class="players"><span id="pl">Players</span><div class="seg" id="players" role="group" aria-labelledby="pl"></div></div>
+</header>
+<main>
+<div class="map">
+ <svg id="board" role="img" aria-label="Board"></svg>
+ <span id="code" title="Board code"></span>
+</div>
+<div>
+<style>
+/* The board's code, tucked in the empty corner beside the island */
+.map{position:relative}
+#code{position:absolute;right:0;bottom:-8px;font-size:15px;line-height:1;font-weight:700;-webkit-user-select:all;user-select:all}
+#board{outline:0;pointer-events:none}
+.fine{font-size:14px;margin:0;padding-top:20px;padding-bottom:20px}
+body{display:flex;flex-direction:column;min-height:100dvh}body>.wrap{width:100%}
+.bar{margin-top:auto;position:sticky;bottom:0;background:var(--deep);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.bar .wrap{display:flex;gap:10px}
+#new{flex:1;background:var(--sun);color:var(--ink);font-weight:800;font-size:20px;border-radius:12px;min-height:52px}
+#prev{background:var(--sea);border-radius:12px;padding:0 18px;font-weight:700}#prev:disabled{opacity:.45;cursor:default}
+#new:active,#prev:active{transform:translateY(2px)}
+</style>
+<p class="fine">Unofficial helper for people who own the game. Terrain, numbers and harbor types are random, and 6s and 8s never touch. Not affiliated with CATAN GmbH or CATAN Studio.</p>
+</div>
+</main>
+</div>
+<div class="bar"><div class="wrap"><button id="prev" type="button">Previous</button><button id="new" type="button">New board</button></div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i), S3=Math.sqrt(3);
+
+/* ---------- Game data, from the 2025 rulebooks ---------- */
+const TERRAIN={
+ forest:{name:'Forest',res:'wood',fill:'#23733f'},
+ hills:{name:'Hills',res:'brick',fill:'#c9572f'},
+ pasture:{name:'Pasture',res:'wool',fill:'#93c94a'},
+ fields:{name:'Fields',res:'wheat',fill:'#efb52a'},
+ mountains:{name:'Mountains',res:'ore',fill:'#858c98'},
+ desert:{name:'Desert',res:null,fill:'#d9b77c'},
+ gold:{name:'Gold',res:null,fill:'#4b3427'}}; /* GoT only */
+const RES={wood:'forest',brick:'hills',wool:'pasture',wheat:'fields',ore:'mountains'};
+const GAMES={
+ 4:{rows:[3,4,5,4,3],hexes:{forest:4,hills:3,pasture:4,fields:4,mountains:3,desert:1},
+    discs:[5,2,6,3,8,10,9,12,11,4,8,10,9,4,5,6,3,11]},
+ 6:{rows:[3,4,5,6,5,4,3],hexes:{forest:6,hills:5,pasture:6,fields:6,mountains:5,desert:2},
+    discs:[2,5,4,6,3,9,8,11,11,10,6,3,8,4,8,10,11,12,10,5,4,9,5,9,12,3,2,6]}};
+/* Harbor spots never move: coast edges, counted clockwise from the top left, as in the rulebooks' fixed setup.
+   Only which harbor sits on each spot is shuffled. */
+GAMES[4].spots=[0,3,7,10,13,17,20,23,27];
+GAMES[4].harbors=['3:1','3:1','3:1','3:1','wood','brick','wool','wheat','ore'];
+GAMES[6].spots=[0,3,7,12,15,18,21,24,27,30,33];
+GAMES[6].harbors=[...GAMES[4].harbors,'3:1','wool'];
+
+/* ---------- Seeded shuffle, so a code always gives the same board ---------- */
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode=size=>size+[...crypto.getRandomValues(new Uint8Array(5))].map(b=>ABC[b%32]).join('');
+const cleanCode=s=>{s=String(s).toUpperCase().replace(/[^A-Z0-9]/g,'');return /^[46][A-HJ-NP-Z2-9]{5}$/.test(s)?s:null};
+/* A share code is a board code, with L in front for LOTR and G for GoT */
+const readCode=s=>{s=String(s).toUpperCase().replace(/[^A-Z0-9]/g,'');const rules={L:'lotr',G:'got'}[s[0]],code=cleanCode(rules?s.slice(1):s);return code&&{code,rules:rules||'basic'}};
+function rng(str){
+ let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);
+ return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+/* ---------- Geometry: hex radius 1, points up ---------- */
+const STEP=[[0,-2],[1,-1],[1,1],[0,2],[-1,1],[-1,-1]]; /* W SW SE E NE NW: counterclockwise */
+const key=(r,q)=>r+','+q;
+function layout(rows){
+ const mid=(rows.length-1)/2,cells=[],at={};
+ rows.forEach((n,r)=>{for(let c=0;c<n;c++){const q=2*c-n+1,h={r,c,q,x:q*S3/2,y:(r-mid)*1.5};at[key(r,q)]=h;cells.push(h)}});
+ return{cells,at,mid};
+}
+/* Coast edges clockwise from the upper-left side of the top-left hex. Edge angle in degrees, y down. */
+function coast({at},rows){
+ const NB={0:[0,2],60:[1,1],120:[1,-1],180:[0,-2],240:[-1,-1],300:[-1,1]},out=[];
+ let h=at[key(0,1-rows[0])],a=240;
+ do{
+  const p=t=>[h.x+Math.cos(t*Math.PI/180),h.y+Math.sin(t*Math.PI/180)];
+  out.push({h,a,p1:p(a-30),p2:p(a+30)});
+  a=(a+60)%360;
+  let n;while(n=at[key(h.r+NB[a][0],h.q+NB[a][1])]){h=n;a=(a+240)%360}
+ }while(!(h.r===0&&h.q===1-rows[0]&&a===240));
+ return out;
+}
+
+const near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<1.8,isRed=c=>c.num===6||c.num===8;
+function dealDiscs(land,discs,r){
+ do shuffle(discs,r).forEach((n,i)=>land[i].num=n);
+ while(land.some(c=>isRed(c)&&land.some(d=>d!==c&&isRed(d)&&near(c,d))));
+}
+
+function makeBoard(code){
+ const g=GAMES[code[0]],r=rng(code),lay=layout(g.rows);
+ /* 1. Harbors: own shuffle. The 8 skipped draws keep older codes on the same terrain and discs. */
+ for(let i=0;i<8;i++)r();
+ const edges=coast(lay,g.rows),kinds=shuffle(g.harbors,rng(code+'harbors'));
+ const harbors=g.spots.map((n,i)=>({edge:edges[n],kind:kinds[i]}));
+ /* Sea hexes: every empty neighbor of the island */
+ const sea={};for(const c of lay.cells)for(const[a,b]of STEP){const k=key(c.r+a,c.q+b);if(!lay.at[k])sea[k]={x:(c.q+b)*S3/2,y:(c.r+a-lay.mid)*1.5}}
+ /* 2. Hexes */
+ const tiles=shuffle(Object.entries(g.hexes).flatMap(([t,n])=>Array(n).fill(t)),r);
+ lay.cells.forEach((c,i)=>c.t=tiles[i]);
+ /* 3. Discs: fully random, reshuffled until no 6 or 8 touches another 6 or 8. Own shuffle; the skipped draw keeps older codes' robber. */
+ r();
+ const land=lay.cells.filter(c=>c.t!=='desert'),rd=rng(code+'discs');
+ dealDiscs(land,g.discs,rd);
+ /* 4. Robber */
+ const sand=lay.cells.filter(c=>c.t==='desert');sand[Math.floor(r()*sand.length)].robber=true;
+ return{code,g,cells:lay.cells,harbors,sea:Object.values(sea)};
+}
+
+/* LOTR: the robber starts on the likeliest mountains tile; equal odds go to the larger number (8 over 6, 9 over 5).
+   At least one OTHER mountains tile must touch a desert; boards without one are dealt again.
+   The ring goes on the least likely pasture; equal odds go to the smaller number (2 over 12, 3 over 11).
+   If two tiles share the same number, the code picks one.
+   Every 2 and 12 is a shared 2/12 disc that pays on either roll. */
+function makeLotr(code){
+ const rank=c=>PIPS[c.num]*100+c.num;
+ const deal=seed=>{
+  const b=makeBoard(seed),ore=b.cells.filter(c=>c.t==='mountains');
+  const top=Math.max(...ore.map(rank)),best=ore.filter(c=>rank(c)===top);
+  b.cells.forEach(c=>delete c.robber);
+  best[Math.floor(rng(code+'robber')()*best.length)].robber=true;
+  return b};
+ const ok=b=>b.cells.some(d=>d.t==='desert'&&b.cells.some(m=>m.t==='mountains'&&!m.robber&&near(d,m)));
+ let b=deal(code);for(let i=1;!ok(b);i++)b=deal(code+'-'+i);
+ b.code=code;
+ b.cells.forEach(c=>{if(c.num===2||c.num===12)c.shared=true});
+ const sheep=b.cells.filter(c=>c.t==='pasture'),low=Math.min(...sheep.map(rank)),least=sheep.filter(c=>rank(c)===low);
+ least[Math.floor(rng(code+'ring')()*least.length)].ring=true;
+ return b;
+}
+
+/* GoT: no robber, and a river runs through ore, clay, sheep, wheat in a straight line, anywhere and in any direction.
+   The least likely fields, forest and pasture tiles each become gold, keeping their numbers. River tiles never do;
+   the gold goes to the next tile in line. Equal odds go to the smaller number (2 over 12, 3 over 11).
+   Two tiles with the same number: the code picks one. */
+const RIVER=['mountains','hills','pasture','fields'];
+function makeGot(code){
+ const b=makeBoard(code),r=rng(code+'river'),rank=c=>PIPS[c.num]*100+c.num;
+ const at={};b.cells.forEach(c=>{at[key(c.r,c.q)]=c;delete c.robber});
+ /* Every straight run of four land hexes, in all six directions */
+ const lines=[];for(const c of b.cells)for(const[y,x]of STEP){const l=[0,1,2,3].map(i=>at[key(c.r+y*i,c.q+x*i)]);if(l.every(Boolean))lines.push(l)}
+ const line=lines[Math.floor(r()*lines.length)],pool=b.cells.map(c=>c.t);
+ RIVER.forEach(t=>pool.splice(pool.indexOf(t),1));
+ const rest=shuffle(pool,r);
+ b.cells.forEach(c=>{const i=line.indexOf(c);c.t=i<0?rest.pop():RIVER[i];delete c.num});
+ const u=[(line[1].x-line[0].x)/S3,(line[1].y-line[0].y)/S3];
+ line.forEach((c,i)=>c.river={u,part:i===0?'source':i===3?'end':'middle'});
+ dealDiscs(b.cells.filter(c=>c.t!=='desert'),b.g.discs,r);
+ for(const t of ['fields','forest','pasture']){
+  const all=b.cells.filter(c=>c.t===t&&!c.river),low=Math.min(...all.map(rank)),least=all.filter(c=>rank(c)===low);
+  least[Math.floor(rng(code+'gold'+t)()*least.length)].t='gold';
+ }
+ return b;
+}
+
+/* ---------- Drawing ---------- */
+const f=n=>+n.toFixed(3);
+const HEX=[...Array(6)].map((_,i)=>[f(Math.sin(i*Math.PI/3)),f(-Math.cos(i*Math.PI/3))].join()).join(' ');
+const nugget=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})"><path d="M-.2 .04L-.13-.12 .04-.17 .19-.06 .2 .09 .06 .16H-.12z" fill="#ffc62e"/><path d="M-.13-.12L.04-.17 .06-.03-.07 .02z" fill="#fff0a8"/><path d="M.06-.03L.19-.06 .2 .09 .06 .16z" fill="#c98500"/></g>`;
+const ART={ /* each about 1.1 wide and .6 high, centred on 0,0 */
+ forest:[[-.36,.06,1],[.36,.06,1],[0,0,1.25]].map(([x,y,s])=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-.03 .1h.06v.13h-.06z" fill="#5a3a1c"/><path d="M0-.27L.17 .02H.08L.2 .15H-.2L-.08 .02H-.17z" fill="#0d4a25"/><path d="M0-.27L.17 .02H.08L.2 .15H0z" fill="#155e31"/></g>`).join(''),
+ hills:[[-.27,.13],[.11,.13],[-.08,-.06]].map(([x,y])=>`<path d="M${x-.16} ${y-.03}l.07-.08h.32l-.07 .08z" fill="#f2a27f"/><path d="M${x-.16} ${y-.03}h.32v.13h-.32z" fill="#8c2f14"/><path d="M${x+.16} ${y-.03}l.07-.08v.13l-.07 .08z" fill="#6b210c"/>`).join(''),
+ pasture:'<path d="M-.14 .1v.15M-.02 .12v.13M.13 .12v.13M.03 .12" stroke="#33291f" stroke-width=".05"/><g fill="#fff"><circle cx="-.15" cy="0" r=".13"/><circle cx="0" cy="-.06" r=".15"/><circle cx="0" cy=".06" r=".13"/><circle cx=".13" cy="0" r=".13"/></g><ellipse cx=".28" cy="-.05" rx=".08" ry=".1" fill="#33291f"/>',
+ fields:[[-.26,-14],[0,0],[.26,14]].map(([x,a])=>`<g transform="translate(${x} .22) rotate(${a})"><path d="M0 0V-.3" stroke="#8a5a00" stroke-width=".04"/><g fill="#8a5a00"><ellipse cy="-.45" rx=".045" ry=".08"/><ellipse cx="-.07" cy="-.35" rx=".04" ry=".08" transform="rotate(-25 -.07 -.35)"/><ellipse cx=".07" cy="-.35" rx=".04" ry=".08" transform="rotate(25 .07 -.35)"/><ellipse cx="-.07" cy="-.22" rx=".04" ry=".08" transform="rotate(-25 -.07 -.22)"/><ellipse cx=".07" cy="-.22" rx=".04" ry=".08" transform="rotate(25 .07 -.22)"/></g></g>`).join(''),
+ mountains:'<path d="M-.5 .2L-.22-.17 .02 .2z" fill="#5d6470"/><path d="M.05 .2L.3-.12 .52 .2z" fill="#5d6470"/><path d="M-.26 .2L.04-.3 .34 .2z" fill="#3e444f"/><path d="M.04-.3L-.07-.11 0-.15 .05-.08 .1-.15 .15-.11z" fill="#fff"/>',
+ gold:nugget(-.25,.1,1)+nugget(.25,.1,1)+nugget(0,-.06,1.15),
+ desert:'<path d="M-.5 .05q.25-.2 .5 0t.5 0M-.38 .24q.19-.15 .38 0t.38 0" fill="none" stroke="#a97f3e" stroke-width=".05" stroke-linecap="round"/>'};
+const ICON={wood:'<g transform="scale(.8)">'+ART.forest+'</g>',brick:ART.hills,wool:ART.pasture,wheat:ART.fields,ore:'<path d="M-.3 .12L-.2-.12 .02-.2 .25-.08 .3 .12 .1 .22H-.18z" fill="#4a505c"/><path d="M-.2-.12L.02-.2 .06-.02-.1 .05z" fill="#a4abb8"/><path d="M.06-.02L.25-.08 .3 .12 .1 .22z" fill="#6c7380"/>'};
+const PIPS={2:1,3:2,4:3,5:4,6:5,8:5,9:4,10:3,11:2,12:1};
+const disc=c=>{
+ const hot=c.num===6||c.num===8,col=hot?'#b3200f':'#2b2013';
+ const n=c.shared?2:PIPS[c.num];
+ return`<circle r=".45" fill="#fbecc0" stroke="#9c7a35" stroke-width=".035"/><text y=".13" font-size="${c.shared?.42:hot?.62:.55}" fill="${col}" style="font-variant-numeric:lining-nums">${c.shared?'2/12':c.num}</text>`+
+  [...Array(n)].map((_,i)=>`<circle cx="${f((i-(n-1)/2)*.115)}" cy=".28" r=".045" fill="${col}"/>`).join('')};
+const ROBBER='<g stroke="#fff" stroke-width=".045"><path d="M-.26 .42q0-.12 .08-.16Q-.24-.05-.08-.16H.08Q.24-.05 .18 .26 .26 .3 .26 .42z" fill="#33363d"/><circle cy="-.3" r=".18" fill="#33363d"/></g>';
+/* LOTR ring: a plain gold band around the number disc */
+const RING='<circle r=".515" fill="none" stroke="#7d5200" stroke-width=".11"/><circle r=".515" fill="none" stroke="#f2b41c" stroke-width=".07"/>';
+/* One hex of river: a plain bar in the ocean tile blue, through the middle of the number discs.
+   The ends overlap the neighbor a little so the bar joins up. */
+const river=({u:[x,y],part})=>{
+ const p=n=>f(x*n)+' '+f(.24+y*n),e=.93,o=.24*y;
+ return`<path d="M${p(part==='source'?0:-e-o)}L${p(part==='end'?0:e-o)}" stroke="#2383b0" stroke-width=".26" stroke-linecap="butt"/>`};
+/* Where the bar crosses the top of a tile, the icon slides to the open side so they never overlap */
+const iconSpot=c=>{
+ if(c.river){const{u:[x,y],part}=c.river,up=y<-.1&&part!=='end'?x:y>.1&&part!=='source'?-x:0;
+  if(up)return`translate(${up>0?-.25:.25} -.48) scale(.66)`}
+ return'translate(0 -.5) scale(.78)'};
+const harbor=(e,kind)=>{
+ const a=e.a*Math.PI/180,cx=e.h.x+Math.cos(a)*S3,cy=e.h.y+Math.sin(a)*S3;
+ const pier=p=>`<path d="M${f(p[0])} ${f(p[1])}L${f(p[0]+(cx-p[0])*.62)} ${f(p[1]+(cy-p[1])*.62)}" stroke="#6b4522" stroke-width=".15"/><path d="M${f(p[0])} ${f(p[1])}L${f(p[0]+(cx-p[0])*.6)} ${f(p[1]+(cy-p[1])*.6)}" stroke="#c8965a" stroke-width=".08"/>`;
+ const any=kind==='3:1';
+ return pier(e.p1)+pier(e.p2)+`<g transform="translate(${f(cx)} ${f(cy)})"><rect x="-.4" y="-.4" width=".8" height=".8" rx=".12" fill="${any?'#fff':TERRAIN[RES[kind]].fill}" stroke="#fff" stroke-width=".05"/>`+
+  (any?'<text y=".15" font-size=".47" fill="#2b2013">3:1</text>':`<g transform="translate(0 -.15) scale(.6)">${ICON[kind]}</g><rect x="-.375" y=".07" width=".75" height=".305" rx=".08" fill="#fff"/><text y=".34" font-size=".36" fill="#2b2013">2:1</text>`)+'</g>'};
+
+function draw(b,animate){
+ const rows=b.g.rows,w=(Math.max(...rows)+2)*S3/2+.04,h=(rows.length+1)*.75+1.04;
+ const at=c=>`translate(${f(c.x)} ${f(c.y)})`;
+ let s=`<g stroke-linejoin="round" stroke-linecap="round">`;
+ const all=(st,sw,op=1)=>`<g fill="${st}" stroke="${st}" stroke-width="${sw}" opacity="${op}">`+b.cells.map(c=>`<polygon points="${HEX}" transform="${at(c)}"/>`).join('')+'</g>';
+ s+=b.sea.map(c=>`<polygon points="${HEX}" transform="${at(c)}" fill="#2383b0" stroke="#14628a" stroke-width=".07"/>`).join('');
+ s+=all('#4f9fbd',.72)+all('#a9dbe6',.44)+all('#f3dda6',.28);
+ s+=b.harbors.map(h=>harbor(h.edge,h.kind)).join('');
+ s+=b.cells.map((c,i)=>{
+  const t=TERRAIN[c.t];
+  let g=`<polygon points="${HEX}" fill="${t.fill}" stroke="#f3dda6" stroke-width=".09"/>`;
+  if(c.river)g+=river(c.river);
+  g+=c.robber&&!c.num?ROBBER:`<g transform="${c.t==='desert'?'scale(1.35)':iconSpot(c)}">${ART[c.t]}</g>`;
+  return`<g transform="${at(c)}"><g${animate?` class="pop" style="animation-delay:${i*12}ms"`:''}>${g}</g></g>`}).join('');
+ const off=.24;
+ s+=b.cells.filter(c=>c.num).map((c,i)=>`<g transform="translate(${f(c.x+(c.robber?.24:0))} ${f(c.y+off)})"><g${animate?` class="pop" style="animation-delay:${200+i*12}ms"`:''}>`+(c.ring?RING:'')+disc(c)+'</g></g>').join('');
+ /* On a numbered tile the robber stands beside the disc, never over it */
+ s+=b.cells.filter(c=>c.robber&&c.num).map(c=>`<g transform="translate(${f(c.x-.53)} ${f(c.y+.15)}) scale(.85)">${ROBBER}</g>`).join('');
+ $('board').setAttribute('viewBox',[-w,-h,2*w,2*h].map(f).join(' '));
+ /* The label reads the whole board out for screen readers */
+ $('board').setAttribute('aria-label',`${rows.length===5?'3 to 4':'5 to 6'} player island, code ${b.code}. `+rows.map((_,r)=>`Row ${r+1}: `+b.cells.filter(c=>c.r===r).map(c=>TERRAIN[c.t].name.toLowerCase()+(c.num?' '+(c.shared?'2/12':c.num):'')+(c.robber?' with robber':'')+(c.ring?' with gold ring':'')+(c.river?' on the river':'')).join(', ')).join('. ')+'. Harbors clockwise from top left: '+b.harbors.map(h=>h.kind==='3:1'?'3:1':'2:1 '+h.kind).join(', ')+'.');
+ $('board').innerHTML=s+'</g>';
+}
+
+/* ---------- App state ---------- */
+/* Each rule set has its own board maker. tag marks its share codes. */
+const RULES={basic:{name:'Basic',tag:'',make:makeBoard},lotr:{name:'LoTR',tag:'L-',make:makeLotr},got:{name:'GoT',tag:'G-',make:makeGot}};
+const SIZES=[[4,'3–4'],[6,'5–6']];
+const st={rules:'basic',players:4,past:[],code:null};
+let board;
+const save=()=>{try{localStorage.setItem('island',JSON.stringify(st))}catch{}};
+const shareCode=()=>RULES[st.rules].tag+st.code;
+/* Built once and kept, so a tapped button never loses focus and flashes an outline */
+$('rules').innerHTML=Object.entries(RULES).map(([k,v])=>`<button type="button" data-r="${k}">${v.name}</button>`).join('');
+$('players').innerHTML=SIZES.map(([n,t])=>`<button type="button" data-n="${n}">${t}</button>`).join('');
+function render(animate){
+ draw(board,animate);
+ $('code').textContent=shareCode();$('prev').disabled=!st.past.length;
+ for(const b of $('rules').children)b.setAttribute('aria-pressed',b.dataset.r===st.rules);
+ for(const b of $('players').children)b.setAttribute('aria-pressed',+b.dataset.n===st.players);
+ save();
+}
+function show(code,{keep=true,animate=true}={}){
+ if(keep&&st.code&&st.code!==code)st.past=[...st.past,st.code].slice(-30);
+ st.code=code;board=RULES[st.rules].make(code);
+ st.players=+code[0];
+ const hash='#board-'+shareCode().toLowerCase();if(location.hash!==hash)try{history.replaceState(null,'',hash)}catch{}
+ render(animate);
+}
+const fromHash=()=>readCode(location.hash.replace(/^#board-/i,''));
+
+$('new').onclick=()=>{show(newCode(st.players))};
+$('prev').onclick=()=>{const c=st.past.pop();if(c){show(c,{keep:false})}};
+$('rules').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.r===st.rules)return;
+ st.rules=b.dataset.r;show(st.code,{animate:false});};
+$('players').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ const n=+b.dataset.n;if(n===st.players)return;
+ show(newCode(n));};
+addEventListener('hashchange',()=>{const c=fromHash();if(c&&(c.code!==st.code||c.rules!==st.rules)){st.rules=c.rules;show(c.code)}});
+
+try{const o=JSON.parse(localStorage.getItem('island'));if(o){
+ if(Object.hasOwn(RULES,o.rules))st.rules=o.rules;
+ if(o.players>4)st.players=6;
+ if(Array.isArray(o.past))st.past=o.past.filter(cleanCode);
+ st.code=cleanCode(o.code||'')}}catch{}
+const linked=fromHash();if(linked)st.rules=linked.rules;
+show(linked?.code||st.code||newCode(st.players));
+}
+</script>
+</body>
+</html>
