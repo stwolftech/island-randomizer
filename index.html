@@ -37,7 +37,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 @keyframes pop{from{transform:scale(.4);opacity:0}}
 @media(min-width:860px){
  h1{font-size:40px}
- .map{width:100%;max-width:760px;margin:auto}.fine{text-align:center}
+ .map{width:100%;max-width:760px;margin:0 auto 28px}
  #board{width:100%;margin:8px 0;max-height:calc(100vh - 245px)}
 }
 </style>
@@ -55,10 +55,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 <div>
 <style>
 /* The board's code, tucked in the empty corner beside the island */
-.map{position:relative}
+.map{position:relative;margin-bottom:28px}
 #code{position:absolute;right:0;bottom:-8px;font-size:15px;line-height:1;font-weight:700;-webkit-user-select:all;user-select:all}
 #board{outline:0;pointer-events:none}
-.fine{font-size:14px;margin:0;padding-top:20px;padding-bottom:20px}
 body{display:flex;flex-direction:column;min-height:100dvh}body>.wrap{width:100%}
 .bar{margin-top:auto;position:sticky;bottom:0;background:var(--deep);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
 .bar .wrap{display:flex;gap:10px}
@@ -66,7 +65,6 @@ body{display:flex;flex-direction:column;min-height:100dvh}body>.wrap{width:100%}
 #prev{background:var(--sea);border-radius:12px;padding:0 18px;font-weight:700}#prev:disabled{opacity:.45;cursor:default}
 #new:active,#prev:active{transform:translateY(2px)}
 </style>
-<p class="fine">Unofficial helper for people who own the game. Terrain, numbers and harbor types are random, and 6s and 8s never touch. Not affiliated with CATAN GmbH or CATAN Studio.</p>
 </div>
 </main>
 </div>
