@@ -176,27 +176,40 @@ function makeLotr(code){
  return b;
 }
 
-/* GoT: no robber, and a river runs through ore, clay, sheep, wheat in a straight line, anywhere and in any direction.
-   The least likely fields, forest and pasture tiles each become gold, keeping their numbers. River tiles never do;
-   the gold goes to the next tile in line. Equal odds go to the smaller number (2 over 12, 3 over 11).
-   Two tiles with the same number: the code picks one. */
+/* GoT, in order:
+   1. Tiles: a river runs through ore, clay, sheep, wheat in a straight line, anywhere and in any direction; the rest is random.
+   2. Numbers: random, 6s and 8s never touch, and every 2 and 12 is a shared 2/12 disc. No robber.
+   3. Gold: one fields, one forest and one pasture tile become gold, keeping their numbers. The lowest tile overall goes first.
+      A tile on the river or touching a gold tile is passed over for the next lowest of its type.
+      Equal odds go to the smaller number (2/12 before 3, 3 before 11); the code picks between equal numbers.
+   If some type has no tile left that fits, the board is dealt again. */
 const RIVER=['mountains','hills','pasture','fields'];
 function makeGot(code){
- const b=makeBoard(code),r=rng(code+'river'),rank=c=>PIPS[c.num]*100+c.num;
- const at={};b.cells.forEach(c=>{at[key(c.r,c.q)]=c;delete c.robber});
+ const b=makeBoard(code),r=rng(code+'river'),rg=rng(code+'gold'),rank=c=>c.shared?PIPS[2]*100+2:PIPS[c.num]*100+c.num;
+ const at={},tiles=b.cells.map(c=>c.t);b.cells.forEach(c=>{at[key(c.r,c.q)]=c;delete c.robber});
  /* Every straight run of four land hexes, in all six directions */
  const lines=[];for(const c of b.cells)for(const[y,x]of STEP){const l=[0,1,2,3].map(i=>at[key(c.r+y*i,c.q+x*i)]);if(l.every(Boolean))lines.push(l)}
- const line=lines[Math.floor(r()*lines.length)],pool=b.cells.map(c=>c.t);
- RIVER.forEach(t=>pool.splice(pool.indexOf(t),1));
- const rest=shuffle(pool,r);
- b.cells.forEach(c=>{const i=line.indexOf(c);c.t=i<0?rest.pop():RIVER[i];delete c.num});
- const u=[(line[1].x-line[0].x)/S3,(line[1].y-line[0].y)/S3];
- line.forEach((c,i)=>c.river={u,part:i===0?'source':i===3?'end':'middle'});
- dealDiscs(b.cells.filter(c=>c.t!=='desert'),b.g.discs,r);
- for(const t of ['fields','forest','pasture']){
-  const all=b.cells.filter(c=>c.t===t&&!c.river),low=Math.min(...all.map(rank)),least=all.filter(c=>rank(c)===low);
-  least[Math.floor(rng(code+'gold'+t)()*least.length)].t='gold';
- }
+ const deal=()=>{
+  const line=lines[Math.floor(r()*lines.length)],pool=[...tiles];
+  RIVER.forEach(t=>pool.splice(pool.indexOf(t),1));
+  const rest=shuffle(pool,r);
+  b.cells.forEach(c=>{const i=line.indexOf(c);c.t=i<0?rest.pop():RIVER[i];delete c.num;delete c.river;delete c.shared});
+  const u=[(line[1].x-line[0].x)/S3,(line[1].y-line[0].y)/S3];
+  line.forEach((c,i)=>c.river={u,part:i===0?'source':i===3?'end':'middle'});
+  dealDiscs(b.cells.filter(c=>c.t!=='desert'),b.g.discs,r);
+  b.cells.forEach(c=>{if(c.num===2||c.num===12)c.shared=true});
+ };
+ const gild=()=>{
+  const types=new Set(['fields','forest','pasture']),gold=[];
+  while(types.size){
+   const fit=b.cells.filter(c=>types.has(c.t)&&!c.river&&!gold.some(g=>near(g,c)));
+   if(!fit.length)return false;
+   const low=Math.min(...fit.map(rank)),least=fit.filter(c=>rank(c)===low),c=least[Math.floor(rg()*least.length)];
+   types.delete(c.t);c.t='gold';gold.push(c);
+  }
+  return true;
+ };
+ do deal();while(!gild());
  return b;
 }
 
