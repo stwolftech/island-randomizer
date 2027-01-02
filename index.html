@@ -144,7 +144,9 @@ function makeBoard(code){
  const g=GAMES[code[0]],r=rng(code),lay=layout(g.rows);
  /* 1. Harbors: own shuffle. The 8 skipped draws keep older codes on the same terrain and discs. */
  for(let i=0;i<8;i++)r();
- const edges=coast(lay,g.rows),kinds=shuffle(g.harbors,rng(code+'harbors'));
+ const edges=coast(lay,g.rows),rh=rng(code+'harbors');
+ /* Never more than two 3:1 harbors in a row around the coast; shuffled again until that holds */
+ let kinds;do kinds=shuffle(g.harbors,rh);while(kinds.some((_,i)=>[0,1,2].every(n=>kinds[(i+n)%kinds.length]==='3:1')));
  const harbors=g.spots.map((n,i)=>({edge:edges[n],kind:kinds[i]}));
  /* Sea hexes: every empty neighbor of the island */
  const sea={};for(const c of lay.cells)for(const[a,b]of STEP){const k=key(c.r+a,c.q+b);if(!lay.at[k])sea[k]={x:(c.q+b)*S3/2,y:(c.r+a-lay.mid)*1.5}}
